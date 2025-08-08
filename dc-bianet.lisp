@@ -1711,6 +1711,62 @@ the given width and height.
      while (< (expt 2 power) output-count)
      finally (return (list input-count (expt 2 (1+ power)) output-count))))
 
+(defun last-directory-component (path-string)
+  (let ((p (pathname path-string)))
+    (or (pathname-name p)
+        (car (last (pathname-directory p))))))
+
+(defun png->label (png-file-name)
+  (outputs->label
+    *environment*
+    (infer-frame *net* (normalize-list (read-png png-file-name)))))
+
+(defun time-image-inference (dir &optional max)
+  "Evaluates the images in DIR, performing an inference function on each image,
+and computing the accuracy and performance of the inference. The inference
+process assigns a label to each image. If the label matches the expected label,
+then the inference is counted as correct. The expected label is the last part of
+the path in DIR. DIR must point to an existing directory.
+
+MAX is the maximum number of images from the directory that this function will
+process. It defaults to all the images in the directory. If MAX is greater than
+the number of images in the directory, then all the images in the directory are
+processed. MAX must be greater than 0."
+  (when (and max (zerop max))
+    (error "If provided, MAX must be greater than zero"))
+  (unless (uiop:directory-exists-p dir)
+    (error "Directory ~s must exist" dir))
+  (loop
+    with expected-label = (last-directory-component dir)
+    and dir-spec = (join-paths dir "*.png")
+    with files = (directory dir-spec)
+    with file-count = (length files)
+    with processed-count = (if max
+                             (if (< max file-count) max file-count)
+                             file-count)
+    and mark = (mark-time)
+    for file in files
+    for a from 1 to processed-count
+    for label = (outputs->label
+                  *environment*
+                  (infer-frame *net* (normalize-list (read-png file))))
+    for correct = (if (equal label expected-label) 1 0)
+    for total-correct = correct then (+ total-correct correct)
+    finally (return
+              (let ((ratio (/ (float total-correct) processed-count))
+                     (elapsed (elapsed-time mark)))
+                (list
+                  :total processed-count
+                  :correct total-correct
+                  :ratio ratio
+                  :percent (format nil "~,2f%" (* ratio 100))
+                  :elapsed-time (format nil "~,3f seconds" elapsed)
+                  :average-inference-time (format nil "~,2f milliseconds"
+                                            (* (/ elapsed processed-count)
+                                              1000.0)))))))
+                                                 
+    
+
 ;; (defun evaluate-topologies (&key
 ;;                               (id :zero-or-one)
 ;;                               (inputs 784)
