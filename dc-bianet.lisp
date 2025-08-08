@@ -1758,6 +1758,7 @@ processed. MAX must be greater than 0."
                 (list
                   :total processed-count
                   :correct total-correct
+                  :incorrect (- processed-count total-correct)
                   :ratio ratio
                   :percent (format nil "~,2f%" (* ratio 100))
                   :elapsed-time (format nil "~,3f seconds" elapsed)
